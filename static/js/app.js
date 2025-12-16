@@ -81,54 +81,34 @@ const SoftComputingApp = () => {
     const [pelayanan, setPelayanan] = useState(7);
     const [makanan, setMakanan] = useState(8);
     const [result, setResult] = useState(null);
+    const [loading, setLoading] = useState(false);
 
-    const calculateTip = () => {
-      // Fuzzification - Pelayanan
-      const pelayananBuruk = pelayanan <= 4 ? 1 : pelayanan < 6 ? (6 - pelayanan) / 2 : 0;
-      const pelayananBaik = pelayanan <= 4 ? 0 : pelayanan < 6 ? (pelayanan - 4) / 2 : pelayanan <= 8 ? 1 : pelayanan < 10 ? (10 - pelayanan) / 2 : 0;
-      const pelayananSangatBaik = pelayanan <= 8 ? 0 : pelayanan < 10 ? (pelayanan - 8) / 2 : 1;
+    const calculateTip = async () => {
+      setLoading(true);
+      try {
+        const response = await fetch('/api/fuzzy/calculate', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            pelayanan: pelayanan,
+            makanan: makanan
+          })
+        });
 
-      // Fuzzification - Makanan
-      const makananBuruk = makanan <= 4 ? 1 : makanan < 7 ? (7 - makanan) / 3 : 0;
-      const makananBaik = makanan <= 4 ? 0 : makanan < 7 ? (makanan - 4) / 3 : makanan <= 9 ? 1 : 0;
-      const makananSangatBaik = makanan <= 7 ? 0 : makanan < 9 ? (makanan - 7) / 2 : 1;
-
-      // Rules dengan Sugeno (output adalah fungsi linear)
-      const rules = [
-        { antecedent: Math.min(pelayananBuruk, makananBuruk), output: 5 },
-        { antecedent: Math.min(pelayananBuruk, makananBaik), output: 10 },
-        { antecedent: Math.min(pelayananBaik, makananBuruk), output: 10 },
-        { antecedent: Math.min(pelayananBaik, makananBaik), output: 15 },
-        { antecedent: Math.min(pelayananBaik, makananSangatBaik), output: 20 },
-        { antecedent: Math.min(pelayananSangatBaik, makananBaik), output: 20 },
-        { antecedent: Math.min(pelayananSangatBaik, makananSangatBaik), output: 25 }
-      ];
-
-      // Defuzzification dengan Weighted Average (Sugeno)
-      let numerator = 0;
-      let denominator = 0;
-      
-      rules.forEach(rule => {
-        numerator += rule.antecedent * rule.output;
-        denominator += rule.antecedent;
-      });
-
-      const tip = denominator === 0 ? 0 : numerator / denominator;
-
-      setResult({
-        pelayanan: {
-          buruk: pelayananBuruk.toFixed(3),
-          baik: pelayananBaik.toFixed(3),
-          sangatBaik: pelayananSangatBaik.toFixed(3)
-        },
-        makanan: {
-          buruk: makananBuruk.toFixed(3),
-          baik: makananBaik.toFixed(3),
-          sangatBaik: makananSangatBaik.toFixed(3)
-        },
-        rules: rules.map(r => ({ alpha: r.antecedent.toFixed(3), z: r.output })),
-        tip: tip.toFixed(2)
-      });
+        const data = await response.json();
+        
+        if (data.success) {
+          setResult(data.result);
+        } else {
+          alert('Error: ' + data.error);
+        }
+      } catch (error) {
+        alert('Terjadi kesalahan: ' + error.message);
+      } finally {
+        setLoading(false);
+      }
     };
 
     return (
@@ -192,9 +172,10 @@ const SoftComputingApp = () => {
 
           <button
             onClick={calculateTip}
-            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors"
+            disabled={loading}
+            className="w-full bg-blue-600 text-white py-3 rounded-lg font-semibold hover:bg-blue-700 transition-colors disabled:bg-gray-400"
           >
-            Hitung Tip
+            {loading ? 'Menghitung...' : 'Hitung Tip'}
           </button>
         </div>
 
@@ -334,7 +315,6 @@ const SoftComputingApp = () => {
       mutationRate: 0.1
     });
 
-    // Data Knapsack
     const items = {
       'A': { weight: 7, value: 5 },
       'B': { weight: 2, value: 4 },
@@ -342,138 +322,34 @@ const SoftComputingApp = () => {
       'D': { weight: 9, value: 2 }
     };
     const capacity = 15;
-    const itemList = ['A', 'B', 'C', 'D'];
-    const nItems = 4;
 
-    // Fungsi decode kromosom
-    const decode = (chromosome) => {
-      let totalWeight = 0;
-      let totalValue = 0;
-      let chosenItems = [];
-      
-      chromosome.forEach((gene, idx) => {
-        if (gene === 1) {
-          const itemName = itemList[idx];
-          totalWeight += items[itemName].weight;
-          totalValue += items[itemName].value;
-          chosenItems.push(itemName);
-        }
-      });
-      
-      return { chosenItems, totalWeight, totalValue };
-    };
-
-    // Fungsi fitness
-    const fitness = (chromosome) => {
-      const { totalWeight, totalValue } = decode(chromosome);
-      return totalWeight <= capacity ? totalValue : 0;
-    };
-
-    // Roulette selection
-    const rouletteSelection = (population, fitnesses) => {
-      const totalFit = fitnesses.reduce((a, b) => a + b, 0);
-      if (totalFit === 0) {
-        return population[Math.floor(Math.random() * population.length)];
-      }
-      
-      let pick = Math.random() * totalFit;
-      let current = 0;
-      
-      for (let i = 0; i < population.length; i++) {
-        current += fitnesses[i];
-        if (current >= pick) {
-          return population[i];
-        }
-      }
-      return population[population.length - 1];
-    };
-
-    // Crossover
-    const crossover = (p1, p2) => {
-      const point = Math.floor(Math.random() * (nItems - 1)) + 1;
-      const child1 = [...p1.slice(0, point), ...p2.slice(point)];
-      const child2 = [...p2.slice(0, point), ...p1.slice(point)];
-      return [child1, child2];
-    };
-
-    // Mutasi
-    const mutate = (chromosome, mutationRate) => {
-      return chromosome.map(gene => 
-        Math.random() < mutationRate ? (1 - gene) : gene
-      );
-    };
-
-    // Algoritma Genetika
-    const runGeneticAlgorithm = () => {
+    const runGeneticAlgorithm = async () => {
       setIsRunning(true);
       setGenerationLogs([]);
       setFinalResult(null);
 
-      // Inisialisasi populasi
-      let population = Array.from({ length: params.popSize }, () =>
-        Array.from({ length: nItems }, () => Math.random() < 0.5 ? 1 : 0)
-      );
-
-      const logs = [];
-
-      // Iterasi generasi
-      for (let gen = 0; gen < params.generations; gen++) {
-        // Hitung fitness
-        const fitnesses = population.map(ch => fitness(ch));
-        
-        // Cari yang terbaik
-        const bestIndex = fitnesses.indexOf(Math.max(...fitnesses));
-        const bestChrom = population[bestIndex];
-        const bestFit = fitnesses[bestIndex];
-        const { chosenItems, totalWeight, totalValue } = decode(bestChrom);
-
-        logs.push({
-          generation: gen + 1,
-          chromosome: [...bestChrom],
-          items: [...chosenItems],
-          weight: totalWeight,
-          value: totalValue,
-          fitness: bestFit
+      try {
+        const response = await fetch('/api/ga/knapsack', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(params)
         });
 
-        // Buat generasi baru
-        const newPopulation = [bestChrom]; // Elitism
-
-        while (newPopulation.length < params.popSize) {
-          // Seleksi
-          const parent1 = rouletteSelection(population, fitnesses);
-          const parent2 = rouletteSelection(population, fitnesses);
-
-          // Crossover
-          let [child1, child2] = Math.random() < params.crossoverRate
-            ? crossover(parent1, parent2)
-            : [[...parent1], [...parent2]];
-
-          // Mutasi
-          child1 = mutate(child1, params.mutationRate);
-          child2 = mutate(child2, params.mutationRate);
-
-          newPopulation.push(child1, child2);
+        const data = await response.json();
+        
+        if (data.success) {
+          setGenerationLogs(data.logs);
+          setFinalResult(data.finalResult);
+        } else {
+          alert('Error: ' + data.error);
         }
-
-        population = newPopulation.slice(0, params.popSize);
+      } catch (error) {
+        alert('Terjadi kesalahan: ' + error.message);
+      } finally {
+        setIsRunning(false);
       }
-
-      // Hasil akhir
-      const finalFitnesses = population.map(ch => fitness(ch));
-      const finalBestIndex = finalFitnesses.indexOf(Math.max(...finalFitnesses));
-      const finalBestChrom = population[finalBestIndex];
-      const finalDecoded = decode(finalBestChrom);
-
-      setGenerationLogs(logs);
-      setFinalResult({
-        chromosome: finalBestChrom,
-        items: finalDecoded.chosenItems,
-        weight: finalDecoded.totalWeight,
-        value: finalDecoded.totalValue,
-        fitness: fitness(finalBestChrom)
-      });
-      setIsRunning(false);
     };
 
     return (
@@ -694,7 +570,6 @@ const SoftComputingApp = () => {
       eliteSize: 1
     });
 
-    // Data Matriks Jarak TSP (contoh 8 kota)
     const cities = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
     const distMatrix = [
       [0, 20, 42, 35, 28, 15, 30, 25],
@@ -707,152 +582,33 @@ const SoftComputingApp = () => {
       [25, 15, 40, 32, 30, 22, 15, 0]
     ];
 
-    // Hitung jarak total rute
-    const routeDistance = (route) => {
-      let total = 0;
-      for (let i = 0; i < route.length; i++) {
-        const from = route[i];
-        const to = route[(i + 1) % route.length];
-        total += distMatrix[from][to];
-      }
-      return total;
-    };
-
-    // Buat individu acak
-    const createIndividual = (n) => {
-      const ind = Array.from({ length: n }, (_, i) => i);
-      for (let i = ind.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [ind[i], ind[j]] = [ind[j], ind[i]];
-      }
-      return ind;
-    };
-
-    // Inisialisasi populasi
-    const initialPopulation = (size, n) => {
-      return Array.from({ length: size }, () => createIndividual(n));
-    };
-
-    // Tournament selection
-    const tournamentSelection = (pop, k) => {
-      const tournament = [];
-      for (let i = 0; i < k; i++) {
-        const idx = Math.floor(Math.random() * pop.length);
-        tournament.push(pop[idx]);
-      }
-      return tournament.reduce((best, curr) => 
-        routeDistance(curr) < routeDistance(best) ? curr : best
-      );
-    };
-
-    // Ordered Crossover (OX)
-    const orderedCrossover = (p1, p2) => {
-      const n = p1.length;
-      const start = Math.floor(Math.random() * n);
-      const end = Math.floor(Math.random() * n);
-      const [a, b] = start < end ? [start, end] : [end, start];
-      
-      const child = new Array(n).fill(-1);
-      
-      // Copy segment from parent1
-      for (let i = a; i <= b; i++) {
-        child[i] = p1[i];
-      }
-      
-      // Fill remaining from parent2
-      let p2Idx = 0;
-      for (let i = 0; i < n; i++) {
-        if (child[i] === -1) {
-          while (child.includes(p2[p2Idx])) {
-            p2Idx++;
-          }
-          child[i] = p2[p2Idx];
-        }
-      }
-      
-      return child;
-    };
-
-    // Swap Mutation
-    const swapMutation = (ind) => {
-      const mutated = [...ind];
-      const i = Math.floor(Math.random() * mutated.length);
-      const j = Math.floor(Math.random() * mutated.length);
-      [mutated[i], mutated[j]] = [mutated[j], mutated[i]];
-      return mutated;
-    };
-
-    // Main GA Function
-    const runTSPGeneticAlgorithm = () => {
+    const runTSPGeneticAlgorithm = async () => {
       setIsRunning(true);
       setGenerationLogs([]);
       setFinalResult(null);
 
-      const n = cities.length;
-      let population = initialPopulation(params.popSize, n);
-      
-      let bestEver = population[0];
-      let bestEverDist = routeDistance(bestEver);
+      try {
+        const response = await fetch('/api/ga/tsp', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify(params)
+        });
 
-      const logs = [];
-
-      // Main loop
-      for (let gen = 0; gen < params.generations; gen++) {
-        // Sort by fitness
-        population.sort((a, b) => routeDistance(a) - routeDistance(b));
+        const data = await response.json();
         
-        // Update best
-        const currentBest = population[0];
-        const currentBestDist = routeDistance(currentBest);
-        
-        if (currentBestDist < bestEverDist) {
-          bestEver = [...currentBest];
-          bestEverDist = currentBestDist;
+        if (data.success) {
+          setGenerationLogs(data.logs);
+          setFinalResult(data.finalResult);
+        } else {
+          alert('Error: ' + data.error);
         }
-
-        // Log setiap 10 generasi
-        if (gen % 10 === 0 || gen === params.generations - 1) {
-          logs.push({
-            generation: gen + 1,
-            route: bestEver.map(idx => cities[idx]),
-            distance: bestEverDist.toFixed(2)
-          });
-        }
-
-        // Create new population
-        const newPop = [];
-        
-        // Elitism
-        for (let i = 0; i < params.eliteSize; i++) {
-          newPop.push([...population[i]]);
-        }
-
-        // Generate offspring
-        while (newPop.length < params.popSize) {
-          const p1 = tournamentSelection(population, params.tournamentK);
-          const p2 = tournamentSelection(population, params.tournamentK);
-          
-          let child = Math.random() < params.crossoverRate 
-            ? orderedCrossover(p1, p2) 
-            : [...p1];
-          
-          if (Math.random() < params.mutationRate) {
-            child = swapMutation(child);
-          }
-          
-          newPop.push(child);
-        }
-
-        population = newPop.slice(0, params.popSize);
+      } catch (error) {
+        alert('Terjadi kesalahan: ' + error.message);
+      } finally {
+        setIsRunning(false);
       }
-
-      setGenerationLogs(logs);
-      setFinalResult({
-        route: bestEver.map(idx => cities[idx]),
-        routeIndices: bestEver,
-        distance: bestEverDist.toFixed(2)
-      });
-      setIsRunning(false);
     };
 
     return (
