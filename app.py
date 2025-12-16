@@ -484,7 +484,7 @@ def internal_error(error):
 
 if __name__ == '__main__':
     print("\n" + "=" * 60)
-    print(" " * 15 + "🚀 SOFT COMPUTING WEB SERVER")
+    print(" " * 15 + " SOFT COMPUTING WEB SERVER")
     print("=" * 60)
     print()
     print("Server running at:")
@@ -510,8 +510,8 @@ if __name__ == '__main__':
         )
     except OSError as e:
         if "Address already in use" in str(e):
-            print("\n❌ ERROR: Port 5000 sudah digunakan!")
+            print("\n ERROR: Port 5000 sudah digunakan!")
             print("Coba matikan aplikasi lain yang menggunakan port 5000")
             print("Atau coba port lain dengan mengganti angka 5000 di atas\n")
         else:
-            print(f"\n❌ ERROR: {e}\n")
+            print(f"\n ERROR: {e}\n")
